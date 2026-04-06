@@ -2,6 +2,7 @@ package temporal
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -53,12 +54,24 @@ func BuildTemporalTag(now time.Time) string {
 	)
 }
 
+// IsImageModel returns true if the model name indicates an image generation model
+// that uses a different request format where prepending system messages would break
+// prompt extraction.
+func IsImageModel(model string) bool {
+	lower := strings.ToLower(model)
+	return strings.Contains(lower, "imagen") || strings.Contains(lower, "image-gen")
+}
+
 // InjectIntoPayload injects temporal context into the request payload.
 // It auto-detects the payload format and injects appropriately:
 //   - Claude format (top-level "system" field): prepends to the system array
 //   - OpenAI format ("messages" array, no top-level "system"): prepends system message
 //   - Fallback: returns payload unchanged
-func InjectIntoPayload(payload []byte) []byte {
+// Skips injection for image generation models (imagen, image-gen).
+func InjectIntoPayload(payload []byte, model string) []byte {
+	if IsImageModel(model) {
+		return payload
+	}
 	tag := BuildTemporalTag(time.Now().UTC())
 	text := fmt.Sprintf("[System: Current date and time]\n%s", tag)
 

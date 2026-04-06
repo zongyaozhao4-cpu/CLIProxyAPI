@@ -1086,7 +1086,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
 
 	// Inject temporal context into the request payload
 	if temporal.ShouldInject(temporal.DefaultConfig()) {
-		req.Payload = temporal.InjectIntoPayload(req.Payload)
+		req.Payload = temporal.InjectIntoPayload(req.Payload, req.Model)
 	}
 
 	_, maxRetryCredentials, maxWait := m.retrySettings()
@@ -1153,7 +1153,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 
 	// Inject temporal context into the request payload
 	if temporal.ShouldInject(temporal.DefaultConfig()) {
-		req.Payload = temporal.InjectIntoPayload(req.Payload)
+		req.Payload = temporal.InjectIntoPayload(req.Payload, req.Model)
 	}
 
 	_, maxRetryCredentials, maxWait := m.retrySettings()
