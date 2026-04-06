@@ -115,11 +115,6 @@ func (h *Handler) RefreshModels(c *gin.Context) {
 		return
 	}
 	lastRefresh := registry.GetOpenRouterLastRefresh()
-	if lastRefresh.IsZero() {
-		lastRefresh = time.Time{}
-	} else {
-		lastRefresh = time.Now()
-	}
 	c.JSON(http.StatusOK, gin.H{
 		"status":         "refreshed",
 		"enriched_count": count,

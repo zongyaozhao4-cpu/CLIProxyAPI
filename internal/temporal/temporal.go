@@ -2,6 +2,7 @@ package temporal
 
 import (
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/tidwall/gjson"
@@ -23,7 +24,8 @@ func DefaultConfig() Config {
 var requestCounter uint64
 
 // ShouldInject returns true if a temporal tag should be injected for this request.
-// When interval is 0, it injects every time. Otherwise, every Nth request.
+// When interval is 0. it injects every time. Otherwise, every Nth request.
+// Thread-safe: uses sync/atomic for the counter increment and read.
 func ShouldInject(cfg Config) bool {
 	if !cfg.Enabled {
 		return false
@@ -31,8 +33,8 @@ func ShouldInject(cfg Config) bool {
 	if cfg.InjectInterval <= 0 {
 		return true
 	}
-	requestCounter++
-	return requestCounter%uint64(cfg.InjectInterval) == 0
+	newVal := atomic.AddUint64(&requestCounter, 1)
+	return newVal%uint64(cfg.InjectInterval) == 0
 }
 
 // BuildTemporalTag generates a temporal XML tag with current date/time metadata.
@@ -60,7 +62,7 @@ func InjectIntoPayload(payload []byte) []byte {
 	tag := BuildTemporalTag(time.Now().UTC())
 	text := fmt.Sprintf("[System: Current date and time]\n%s", tag)
 
-	// Claude format: has a top-level "system" array field
+	// Claude format: top-level "system" field exists
 	if system := gjson.GetBytes(payload, "system"); system.Exists() {
 		return injectIntoClaudeSystem(payload, system, text)
 	}
@@ -73,7 +75,8 @@ func InjectIntoPayload(payload []byte) []byte {
 	return payload
 }
 
-// injectIntoClaudeSystem prepends a temporal text block to the Claude "system" array.
+// injectIntoClaudeSystem prepends a temporal text block to the Claude "system" field.
+// Handles both array and scalar (string) system values.
 func injectIntoClaudeSystem(payload []byte, system gjson.Result, text string) []byte {
 	temporalBlock := map[string]any{
 		"type": "text",
@@ -81,10 +84,22 @@ func injectIntoClaudeSystem(payload []byte, system gjson.Result, text string) []
 	}
 	var newSystem []any
 	newSystem = append(newSystem, temporalBlock)
-	system.ForEach(func(_, v gjson.Result) bool {
-		newSystem = append(newSystem, v.Value())
-		return true
-	})
+
+	if system.IsArray() {
+		// Modern Claude format: system is an array of content blocks
+		system.ForEach(func(_, v gjson.Result) bool {
+			newSystem = append(newSystem, v.Value())
+			return true
+		})
+	} else {
+		// Legacy Claude format: system is a plain string
+		// Convert to structured format so all blocks are homogeneous
+		newSystem = append(newSystem, map[string]any{
+			"type": "text",
+			"text": system.String(),
+		})
+	}
+
 	result, err := sjson.SetBytes(payload, "system", newSystem)
 	if err != nil {
 		return payload
@@ -92,13 +107,12 @@ func injectIntoClaudeSystem(payload []byte, system gjson.Result, text string) []
 	return result
 }
 
-// injectIntoMessages prepends a system message to the OpenAI "messages" array.
 func injectIntoMessages(payload []byte, messages gjson.Result, text string) []byte {
+	// Use plain string content for broad compatibility.
+	// Some providers reject structured content arrays in system messages.
 	temporalMsg := map[string]any{
-		"role": "system",
-		"content": []map[string]any{
-			{"type": "text", "text": text},
-		},
+		"role":    "system",
+		"content": text,
 	}
 	var newMessages []any
 	newMessages = append(newMessages, temporalMsg)
