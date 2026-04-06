@@ -243,6 +243,14 @@ func (r *ModelRegistry) RegisterClient(clientID, clientProvider string, models [
 		if model == nil || model.ID == "" {
 			continue
 		}
+		if staticInfo := LookupStaticModelInfo(model.ID); staticInfo != nil {
+			if model.ContextLength == 0 && staticInfo.ContextLength > 0 {
+				model.ContextLength = staticInfo.ContextLength
+			}
+			if model.MaxCompletionTokens == 0 && staticInfo.MaxCompletionTokens > 0 {
+				model.MaxCompletionTokens = staticInfo.MaxCompletionTokens
+			}
+		}
 		rawModelIDs = append(rawModelIDs, model.ID)
 		newCounts[model.ID]++
 		if _, exists := newModels[model.ID]; exists {
@@ -1158,6 +1166,14 @@ func (r *ModelRegistry) convertModelToMap(model *ModelInfo, handlerType string) 
 		if model.DisplayName != "" {
 			result["display_name"] = model.DisplayName
 		}
+		if model.ContextLength > 0 {
+			result["context_length"] = model.ContextLength
+			result["context_window_size"] = model.ContextLength
+		}
+		if model.MaxCompletionTokens > 0 {
+			result["max_completion_tokens"] = model.MaxCompletionTokens
+			result["max_output_tokens"] = model.MaxCompletionTokens
+		}
 		return result
 
 	case "gemini":
@@ -1314,4 +1330,30 @@ func (r *ModelRegistry) GetModelsForClient(clientID string) []*ModelInfo {
 		}
 	}
 	return result
+}
+
+// GetModelHealthDetails returns detailed health information for a model including
+// providers, suspended clients with reasons, and availability counts.
+func (r *ModelRegistry) GetModelHealthDetails(modelID string) (providers map[string]int, suspendedClients map[string]string, count int) {
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+
+	if registration, exists := r.models[modelID]; exists && registration != nil {
+		// Clone providers map
+		if len(registration.Providers) > 0 {
+			providers = make(map[string]int, len(registration.Providers))
+			for k, v := range registration.Providers {
+				providers[k] = v
+			}
+		}
+		// Clone suspended clients map
+		if len(registration.SuspendedClients) > 0 {
+			suspendedClients = make(map[string]string, len(registration.SuspendedClients))
+			for k, v := range registration.SuspendedClients {
+				suspendedClients[k] = v
+			}
+		}
+		count = registration.Count
+	}
+	return
 }

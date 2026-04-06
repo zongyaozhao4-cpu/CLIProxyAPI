@@ -1,0 +1,119 @@
+package temporal
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
+)
+
+// Config controls temporal injection behavior.
+type Config struct {
+	Enabled        bool `yaml:"enabled" json:"enabled"`
+	InjectInterval int  `yaml:"inject_interval" json:"inject_interval"` // 0 = every request
+}
+
+// DefaultConfig returns sensible defaults: enabled, inject every request.
+func DefaultConfig() Config {
+	return Config{Enabled: true, InjectInterval: 0}
+}
+
+// requestCounter tracks how many requests have been seen for interval-based injection.
+var requestCounter uint64
+
+// ShouldInject returns true if a temporal tag should be injected for this request.
+// When interval is 0, it injects every time. Otherwise, every Nth request.
+func ShouldInject(cfg Config) bool {
+	if !cfg.Enabled {
+		return false
+	}
+	if cfg.InjectInterval <= 0 {
+		return true
+	}
+	requestCounter++
+	return requestCounter%uint64(cfg.InjectInterval) == 0
+}
+
+// BuildTemporalTag generates a temporal XML tag with current date/time metadata.
+// Ported from pi-rs/crates/pi-agent/src/system_prompt.rs TemporalDriftDetector pattern.
+func BuildTemporalTag(now time.Time) string {
+	_, week := now.ISOWeek()
+	return fmt.Sprintf(
+		`<temporal day="%s" date="%s" time="%s" zone="UTC" utc="%s" epoch="%d" week="%d" day_of_year="%d"/>`,
+		dayName(now.Weekday()),
+		now.Format("2006-01-02"),
+		now.Format("15:04:05"),
+		now.Format(time.RFC3339),
+		now.Unix(),
+		week,
+		now.YearDay(),
+	)
+}
+
+// InjectIntoPayload injects temporal context into the request payload.
+// It auto-detects the payload format and injects appropriately:
+//   - Claude format (top-level "system" field): prepends to the system array
+//   - OpenAI format ("messages" array, no top-level "system"): prepends system message
+//   - Fallback: returns payload unchanged
+func InjectIntoPayload(payload []byte) []byte {
+	tag := BuildTemporalTag(time.Now().UTC())
+	text := fmt.Sprintf("[System: Current date and time]\n%s", tag)
+
+	// Claude format: has a top-level "system" array field
+	if system := gjson.GetBytes(payload, "system"); system.Exists() {
+		return injectIntoClaudeSystem(payload, system, text)
+	}
+
+	// OpenAI format: messages array exists
+	if messages := gjson.GetBytes(payload, "messages"); messages.IsArray() {
+		return injectIntoMessages(payload, messages, text)
+	}
+
+	return payload
+}
+
+// injectIntoClaudeSystem prepends a temporal text block to the Claude "system" array.
+func injectIntoClaudeSystem(payload []byte, system gjson.Result, text string) []byte {
+	temporalBlock := map[string]any{
+		"type": "text",
+		"text": text,
+	}
+	var newSystem []any
+	newSystem = append(newSystem, temporalBlock)
+	system.ForEach(func(_, v gjson.Result) bool {
+		newSystem = append(newSystem, v.Value())
+		return true
+	})
+	result, err := sjson.SetBytes(payload, "system", newSystem)
+	if err != nil {
+		return payload
+	}
+	return result
+}
+
+// injectIntoMessages prepends a system message to the OpenAI "messages" array.
+func injectIntoMessages(payload []byte, messages gjson.Result, text string) []byte {
+	temporalMsg := map[string]any{
+		"role": "system",
+		"content": []map[string]any{
+			{"type": "text", "text": text},
+		},
+	}
+	var newMessages []any
+	newMessages = append(newMessages, temporalMsg)
+	messages.ForEach(func(_, v gjson.Result) bool {
+		newMessages = append(newMessages, v.Value())
+		return true
+	})
+	result, err := sjson.SetBytes(payload, "messages", newMessages)
+	if err != nil {
+		return payload
+	}
+	return result
+}
+
+func dayName(w time.Weekday) string {
+	names := []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
+	return names[w]
+}
