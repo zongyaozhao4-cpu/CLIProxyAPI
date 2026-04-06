@@ -734,6 +734,11 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 		resultModel := m.stateModelForExecution(auth, routeModel, execModel, pooled)
 		execReq := req
 		execReq.Model = execModel
+		// Inject temporal context after model resolution so image-model
+		// safeguards see the actual upstream model, not a route alias.
+		if temporal.ShouldInject(temporal.DefaultConfig()) {
+			execReq.Payload = temporal.InjectIntoPayload(execReq.Payload, execModel)
+		}
 		streamResult, errStream := executor.ExecuteStream(ctx, auth, execReq, opts)
 		if errStream != nil {
 			if errCtx := ctx.Err(); errCtx != nil {
@@ -1084,11 +1089,6 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
 		return cliproxyexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
 
-	// Inject temporal context into the request payload
-	if temporal.ShouldInject(temporal.DefaultConfig()) {
-		req.Payload = temporal.InjectIntoPayload(req.Payload, req.Model)
-	}
-
 	_, maxRetryCredentials, maxWait := m.retrySettings()
 
 	var lastErr error
@@ -1149,11 +1149,6 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
 	normalized := m.normalizeProviders(providers)
 	if len(normalized) == 0 {
 		return nil, &Error{Code: "provider_not_found", Message: "no provider supplied"}
-	}
-
-	// Inject temporal context into the request payload
-	if temporal.ShouldInject(temporal.DefaultConfig()) {
-		req.Payload = temporal.InjectIntoPayload(req.Payload, req.Model)
 	}
 
 	_, maxRetryCredentials, maxWait := m.retrySettings()
@@ -1224,6 +1219,11 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			resultModel := m.stateModelForExecution(auth, routeModel, upstreamModel, pooled)
 			execReq := req
 			execReq.Model = upstreamModel
+			// Inject temporal context after model resolution so image-model
+			// safeguards see the actual upstream model, not a route alias.
+			if temporal.ShouldInject(temporal.DefaultConfig()) {
+				execReq.Payload = temporal.InjectIntoPayload(execReq.Payload, upstreamModel)
+			}
 			resp, errExec := executor.Execute(execCtx, auth, execReq, opts)
 			result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, Success: errExec == nil}
 			if errExec != nil {

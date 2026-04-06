@@ -37,8 +37,8 @@ func (h *Handler) GetStaticModelDefinitions(c *gin.Context) {
 func (h *Handler) GetModelsHealth(c *gin.Context) {
 	globalRegistry := registry.GetGlobalRegistry()
 
-	// Get all available models with full metadata
-	models := globalRegistry.GetAvailableModels("openai")
+	// Get ALL registered models including suspended/unhealthy for full operator visibility
+	models := globalRegistry.GetAllRegisteredModels("openai")
 	// Build enhanced model health with suspension and provider info
 	enhancedModels := make([]map[string]any, 0, len(models))
 	for _, model := range models {

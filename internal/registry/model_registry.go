@@ -883,6 +883,25 @@ func cloneModelMapValue(value any) any {
 //
 // Returns:
 //   - []*ModelInfo: List of available models for the provider
+// GetAllRegisteredModels returns metadata for every registered model regardless of
+// suspension or quota state. Use this for administrative/health endpoints that need
+// visibility into ALL models, including unhealthy ones.
+func (r *ModelRegistry) GetAllRegisteredModels(handlerType string) []map[string]any {
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	models := make([]map[string]any, 0, len(r.models))
+	for _, registration := range r.models {
+		if registration.Info == nil {
+			continue
+		}
+		model := r.convertModelToMap(registration.Info, handlerType)
+		if model != nil {
+			models = append(models, model)
+		}
+	}
+	return models
+}
+
 func (r *ModelRegistry) GetAvailableModelsByProvider(provider string) []*ModelInfo {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	if provider == "" {
