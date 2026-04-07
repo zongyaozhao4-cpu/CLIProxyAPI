@@ -279,11 +279,11 @@ func (m *Manager) SetConfig(cfg *internalconfig.Config) {
 }
 
 // temporalConfig returns the temporal injection settings from the current runtime config.
-// Falls back to DefaultConfig when no config is loaded yet.
+// Falls back to DefaultConfig when no config is loaded or the temporal block is omitted.
 func (m *Manager) temporalConfig() temporal.Config {
 	cfg, _ := m.runtimeConfig.Load().(*internalconfig.Config)
-	if cfg != nil {
-		return cfg.Temporal
+	if cfg != nil && cfg.Temporal != nil {
+		return *cfg.Temporal
 	}
 	return temporal.DefaultConfig()
 }

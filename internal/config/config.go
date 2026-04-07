@@ -128,7 +128,8 @@ type Config struct {
 	Payload PayloadConfig `yaml:"payload" json:"payload"`
 
 	// Temporal controls temporal anti-drift injection into LLM request payloads.
-	Temporal temporal.Config `yaml:"temporal" json:"temporal"`
+	// nil means use defaults (enabled, every request).
+	Temporal *temporal.Config `yaml:"temporal" json:"temporal"`
 
 	legacyMigrationPending bool `yaml:"-" json:"-"`
 }

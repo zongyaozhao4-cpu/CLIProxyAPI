@@ -41,9 +41,10 @@ func ShouldInject(cfg Config) bool {
 // BuildTemporalTag generates a temporal XML tag with current date/time metadata.
 // Ported from pi-rs/crates/pi-agent/src/system_prompt.rs TemporalDriftDetector pattern.
 func BuildTemporalTag(now time.Time) string {
+	local := now.Local()
 	_, week := now.ISOWeek()
 	return fmt.Sprintf(
-		`<temporal day="%s" date="%s" time="%s" zone="UTC" utc="%s" epoch="%d" week="%d" day_of_year="%d"/>`,
+		`<temporal day="%s" date="%s" time="%s" zone="UTC" utc="%s" epoch="%d" week="%d" day_of_year="%d" local_day="%s" local_date="%s" local_time="%s" local_zone="%s"/>`,
 		dayName(now.Weekday()),
 		now.Format("2006-01-02"),
 		now.Format("15:04:05"),
@@ -51,6 +52,10 @@ func BuildTemporalTag(now time.Time) string {
 		now.Unix(),
 		week,
 		now.YearDay(),
+		dayName(local.Weekday()),
+		local.Format("2006-01-02"),
+		local.Format("15:04:05"),
+		local.Location().String(),
 	)
 }
 
