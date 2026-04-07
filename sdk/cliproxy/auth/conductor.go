@@ -278,6 +278,16 @@ func (m *Manager) SetConfig(cfg *internalconfig.Config) {
 	m.rebuildAPIKeyModelAliasFromRuntimeConfig()
 }
 
+// temporalConfig returns the temporal injection settings from the current runtime config.
+// Falls back to DefaultConfig when no config is loaded yet.
+func (m *Manager) temporalConfig() temporal.Config {
+	cfg, _ := m.runtimeConfig.Load().(*internalconfig.Config)
+	if cfg != nil {
+		return cfg.Temporal
+	}
+	return temporal.DefaultConfig()
+}
+
 func (m *Manager) lookupAPIKeyUpstreamModel(authID, requestedModel string) string {
 	if m == nil {
 		return ""
@@ -736,7 +746,7 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 		execReq.Model = execModel
 		// Inject temporal context after model resolution so image-model
 		// safeguards see the actual upstream model, not a route alias.
-		if temporal.ShouldInject(temporal.DefaultConfig()) {
+		if temporal.ShouldInject(m.temporalConfig()) {
 			execReq.Payload = temporal.InjectIntoPayload(execReq.Payload, execModel)
 		}
 		streamResult, errStream := executor.ExecuteStream(ctx, auth, execReq, opts)
@@ -1221,7 +1231,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			execReq.Model = upstreamModel
 			// Inject temporal context after model resolution so image-model
 			// safeguards see the actual upstream model, not a route alias.
-			if temporal.ShouldInject(temporal.DefaultConfig()) {
+			if temporal.ShouldInject(m.temporalConfig()) {
 				execReq.Payload = temporal.InjectIntoPayload(execReq.Payload, upstreamModel)
 			}
 			resp, errExec := executor.Execute(execCtx, auth, execReq, opts)
