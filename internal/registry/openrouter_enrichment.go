@@ -14,18 +14,18 @@ import (
 )
 
 const (
-	openRouterFetchTimeout = 30 * time.Second
+	openRouterFetchTimeout   = 30 * time.Second
 	openRouterRefreshInterval = 24 * time.Hour
-	openRouterModelsURL = "https://openrouter.ai/api/v1/models"
+	openRouterModelsURL      = "https://openrouter.ai/api/v1/models"
 )
 
 var enrichmentOnce sync.Once
 
 // openRouterModel represents a model in OpenRouter's API response
 type openRouterModel struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	ContextLength  int    `json:"context_length"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ContextLength int    `json:"context_length"`
 }
 
 // openRouterModelsResponse is the response from OpenRouter's models endpoint
@@ -74,28 +74,29 @@ func runOpenRouterEnrichment(ctx context.Context) {
 
 // fetchAndEnrichOpenRouter fetches models from OpenRouter and enriches
 // registered models that lack context_length metadata.
-func fetchAndEnrichOpenRouter(ctx context.Context) {
+// Returns the number of models actually enriched.
+func fetchAndEnrichOpenRouter(ctx context.Context) int {
 	client := &http.Client{Timeout: openRouterFetchTimeout}
 	reqCtx, cancel := context.WithTimeout(ctx, openRouterFetchTimeout)
 	req, err := http.NewRequestWithContext(reqCtx, "GET", openRouterModelsURL, nil)
 	if err != nil {
 		cancel()
 		log.Debugf("OpenRouter enrichment: request creation failed: %v", err)
-		return
+		return 0
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
 		cancel()
 		log.Debugf("OpenRouter enrichment: fetch failed: %v", err)
-		return
+		return 0
 	}
 
 	if resp.StatusCode != 200 {
 		resp.Body.Close()
 		cancel()
 		log.Debugf("OpenRouter enrichment: returned status %d", resp.StatusCode)
-		return
+		return 0
 	}
 
 	data, err := io.ReadAll(resp.Body)
@@ -104,23 +105,24 @@ func fetchAndEnrichOpenRouter(ctx context.Context) {
 
 	if err != nil {
 		log.Debugf("OpenRouter enrichment: read error: %v", err)
-		return
+		return 0
 	}
 
 	var parsed openRouterModelsResponse
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		log.Warnf("OpenRouter enrichment: parse failed: %v", err)
-		return
+		return 0
 	}
 
-	enrichModelsFromOpenRouter(parsed.Data)
+	return enrichModelsFromOpenRouter(parsed.Data)
 }
 
 // enrichModelsFromOpenRouter updates the global registry with context_length
 // values from OpenRouter for models that lack this metadata.
 // Matches by exact model ID or by checking if the local ID is contained in
 // or contains the OpenRouter ID (e.g., "gemini-3.1-pro" matches "google/gemini-3.1-pro-preview").
-func enrichModelsFromOpenRouter(models []openRouterModel) {
+// Returns the number of models actually enriched.
+func enrichModelsFromOpenRouter(models []openRouterModel) int {
 	enrichedCount := 0
 	registry := GetGlobalRegistry()
 
@@ -176,9 +178,8 @@ func enrichModelsFromOpenRouter(models []openRouterModel) {
 		}
 
 		if found {
-			// Update the model info in registry
-			if info := registry.GetModelInfo(modelID, ""); info != nil {
-				info.ContextLength = ctxLen
+			// Update the live model registration (not a clone)
+			if registry.SetModelContextLength(modelID, ctxLen) {
 				enrichedCount++
 				log.Debugf("enriched model %s with context_length=%d from openrouter", modelID, ctxLen)
 			}
@@ -196,6 +197,8 @@ func enrichModelsFromOpenRouter(models []openRouterModel) {
 	if enrichedCount > 0 {
 		log.Infof("OpenRouter enrichment: enriched %d models with context_length", enrichedCount)
 	}
+
+	return enrichedCount
 }
 
 // GetOpenRouterContextLength returns the cached context_length for a model from OpenRouter.
@@ -207,13 +210,9 @@ func GetOpenRouterContextLength(modelID string) int {
 }
 
 // TriggerOpenRouterRefresh forces an immediate refresh of OpenRouter context enrichment.
-// Returns the number of models in the enrichment cache after refresh.
+// Returns the number of models actually enriched (not the cache size).
 func TriggerOpenRouterRefresh(ctx context.Context) int {
-	fetchAndEnrichOpenRouter(ctx)
-	openRouterStore.mu.RLock()
-	count := len(openRouterStore.contextLength)
-	openRouterStore.mu.RUnlock()
-	return count
+	return fetchAndEnrichOpenRouter(ctx)
 }
 
 // GetOpenRouterLastRefresh returns the last refresh time.

@@ -1376,3 +1376,16 @@ func (r *ModelRegistry) GetModelHealthDetails(modelID string) (providers map[str
 	}
 	return
 }
+
+// SetModelContextLength updates the context_length on the live model registration.
+// This writes through to the actual stored ModelInfo, not a clone.
+func (r *ModelRegistry) SetModelContextLength(modelID string, contextLength int) bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	reg, ok := r.models[modelID]
+	if !ok || reg == nil || reg.Info == nil {
+		return false
+	}
+	reg.Info.ContextLength = contextLength
+	return true
+}
