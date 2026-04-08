@@ -1,6 +1,7 @@
 package temporal
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -77,8 +78,13 @@ func InjectIntoPayload(payload []byte, model string) []byte {
 	if IsImageModel(model) {
 		return payload
 	}
+	// Skip if payload already contains a temporal tag (e.g. from Claude Code's
+	// built-in injection). Avoids duplicate/conflicting temporal context.
+	if bytes.Contains(payload, []byte("<temporal ")) {
+		return payload
+	}
 	tag := BuildTemporalTag(time.Now().UTC())
-	text := fmt.Sprintf("[System: Current date and time]\n%s", tag)
+	text := fmt.Sprintf("<temporal_context>%s</temporal_context>", tag)
 
 	// Claude format: top-level "system" field exists
 	if system := gjson.GetBytes(payload, "system"); system.Exists() {
