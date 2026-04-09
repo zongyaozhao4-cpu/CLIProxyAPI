@@ -130,6 +130,14 @@ func (h *ClaudeCodeAPIHandler) ClaudeCountTokens(c *gin.Context) {
 //   - c: The Gin context for the request.
 func (h *ClaudeCodeAPIHandler) ClaudeModels(c *gin.Context) {
 	models := h.Models()
+	for _, m := range models {
+		if ctxLen, ok := m["context_length"]; ok {
+			m["context_window_size"] = ctxLen
+		}
+		if maxTok, ok := m["max_completion_tokens"]; ok {
+			m["max_output_tokens"] = maxTok
+		}
+	}
 	firstID := ""
 	lastID := ""
 	if len(models) > 0 {
