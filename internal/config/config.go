@@ -109,6 +109,10 @@ type Config struct {
 	// Used for services that use Vertex AI-style paths but with simple API key authentication.
 	VertexCompatAPIKey []VertexCompatKey `yaml:"vertex-api-key" json:"vertex-api-key"`
 
+	// MiniMaxAPIKey defines MiniMax API key configurations.
+	// MiniMax provides an OpenAI-compatible API at https://api.minimax.io/v1.
+	MiniMaxAPIKey []MiniMaxKey `yaml:"minimax-api-key" json:"minimax-api-key"`
+
 	// AmpCode contains Amp CLI upstream configuration, management restrictions, and model mappings.
 	AmpCode AmpCode `yaml:"ampcode" json:"ampcode"`
 
@@ -646,6 +650,9 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 
 	// Sanitize Vertex-compatible API keys.
 	cfg.SanitizeVertexCompatKeys()
+
+	// Sanitize MiniMax API keys.
+	cfg.SanitizeMiniMaxKeys()
 
 	// Sanitize Codex keys: drop entries without base-url
 	cfg.SanitizeCodexKeys()

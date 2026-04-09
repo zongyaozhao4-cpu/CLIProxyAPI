@@ -2771,5 +2771,29 @@
       "context_length": 114000,
       "max_completion_tokens": 32768
     }
+  ],
+  "minimax": [
+    {
+      "id": "MiniMax-M2.7",
+      "object": "model",
+      "created": 1743465600,
+      "owned_by": "minimax",
+      "type": "minimax",
+      "display_name": "MiniMax M2.7",
+      "description": "MiniMax M2.7 - Peak Performance. Ultimate Value. Master the Complex.",
+      "context_length": 1000000,
+      "max_completion_tokens": 8192
+    },
+    {
+      "id": "MiniMax-M2.7-highspeed",
+      "object": "model",
+      "created": 1743465600,
+      "owned_by": "minimax",
+      "type": "minimax",
+      "display_name": "MiniMax M2.7 High Speed",
+      "description": "MiniMax M2.7 High Speed - Same performance, faster and more agile.",
+      "context_length": 1000000,
+      "max_completion_tokens": 8192
+    }
   ]
 }

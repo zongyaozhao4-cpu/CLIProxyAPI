@@ -253,6 +253,17 @@ nonstream-keepalive-interval: 0
 #       - "imagen-3.0-generate-002"
 #       - "imagen-*"
 
+# MiniMax API keys
+# MiniMax provides an OpenAI-compatible API. Set MINIMAX_API_KEY or configure api-key below.
+# Supported models: MiniMax-M2.7, MiniMax-M2.7-highspeed
+# minimax-api-key:
+#   - api-key: "your-minimax-api-key"
+#     prefix: "minimax"                          # optional: require "minimax/MiniMax-M2.7" to route here
+#     base-url: "https://api.minimax.io/v1"      # optional: defaults to https://api.minimax.io/v1
+#     proxy-url: "socks5://proxy.example.com:1080" # optional: per-key proxy override
+#     excluded-models:                           # optional: models to exclude for this key
+#       - "MiniMax-M2.7-highspeed"
+
 # Amp Integration
 # ampcode:
 #   # Configure upstream URL for Amp CLI OAuth and management features
